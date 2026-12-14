@@ -1,0 +1,178 @@
+openapi: 3.1.0
+info:
+  title: Card Service API
+  version: 1.0.0
+  description: >-
+    API for issuing cards and retrieving them by card or customer identifier.
+    Credit cards require a positive credit limit; debit cards require a
+    principal account identifier.
+tags:
+  - name: Cards
+    description: Card issuance and lookup operations
+paths:
+  /api/v1/cards:
+    post:
+      tags:
+        - Cards
+      summary: Create a card
+      operationId: createCard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCardRequest'
+            examples:
+              creditCard:
+                summary: Credit card
+                value:
+                  customerId: customer-123
+                  type: CREDIT
+                  creditLimit: 500.00
+              debitCard:
+                summary: Debit card
+                value:
+                  customerId: customer-123
+                  type: DEBIT
+                  principalAccountId: account-456
+      responses:
+        '201':
+          description: Card created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '400':
+          description: Request body is malformed or fails bean validation
+        '500':
+          description: Card creation failed, including a violated business rule
+  /api/v1/cards/{id}:
+    get:
+      tags:
+        - Cards
+      summary: Get a card by its identifier
+      operationId: findCardById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Card identifier assigned by the persistence layer
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Card found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '404':
+          description: No card exists with the supplied identifier
+  /api/v1/cards/customer/{customerId}:
+    get:
+      tags:
+        - Cards
+      summary: List cards for a customer
+      operationId: findCardsByCustomer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          description: Customer identifier
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Cards belonging to the customer; an empty array is returned if none exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Card'
+components:
+  schemas:
+    CardType:
+      type: string
+      enum:
+        - CREDIT
+        - DEBIT
+    CreateCardRequest:
+      type: object
+      required:
+        - customerId
+        - type
+      properties:
+        customerId:
+          type: string
+          minLength: 1
+          pattern: '\S'
+          description: Customer identifier; must not be blank
+        type:
+          $ref: '#/components/schemas/CardType'
+        creditLimit:
+          type: number
+          description: Required and greater than zero for CREDIT cards
+          example: 500.00
+        principalAccountId:
+          type: string
+          description: Required and non-blank for DEBIT cards
+          example: account-456
+      allOf:
+        - if:
+            properties:
+              type:
+                const: CREDIT
+            required:
+              - type
+          then:
+            required:
+              - creditLimit
+            properties:
+              creditLimit:
+                type: number
+                exclusiveMinimum: 0
+        - if:
+            properties:
+              type:
+                const: DEBIT
+            required:
+              - type
+          then:
+            required:
+              - principalAccountId
+            properties:
+              principalAccountId:
+                type: string
+                minLength: 1
+                pattern: '\S'
+    Card:
+      type: object
+      required:
+        - id
+        - customerId
+        - cardNumber
+        - type
+        - availableAmount
+        - principalAccountId
+      properties:
+        id:
+          type: string
+          description: Card identifier assigned by the persistence layer
+        customerId:
+          type: string
+        cardNumber:
+          type: string
+          format: uuid
+          description: UUID generated for the card
+        type:
+          $ref: '#/components/schemas/CardType'
+        availableAmount:
+          type: number
+          description: Credit limit for CREDIT cards; zero for DEBIT cards
+        principalAccountId:
+          type:
+            - string
+            - 'null'
+          description: Principal account identifier; null when not supplied
